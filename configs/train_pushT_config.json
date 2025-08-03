@@ -1,0 +1,42 @@
+{
+    "Task": "PushT",
+    "outdir": "train_pushT_state_xy/",
+    "data": "/root/autodl-tmp/BetaDiffuser/datasets/datasets/data_pushT/pusht/pusht_cchi_v7_replay.zarr",
+    "H": 161,
+    "cond": true,
+    "arch": "dit",
+    "precond": "betadiff",
+
+    "duration": 200,
+    "batch": 64,
+    "batch_gpu": null,
+    "lr": 0.001,
+    "ema": 0.5,
+    "dropout": 0.13,
+    "augment": 0.12,
+    "xflip": false,
+    
+    "fp16": false,
+    "ls": 1.0,
+    "bench": true,
+    "cache": true,
+    "workers": 1,
+    
+    "desc": null,
+    "nosubdir": false,
+    "tick": 50,
+    "snap": 50,
+    "dump": 500,
+    "seed": null,
+    "transfer": null,
+    "resume": null,
+    "dry_run": false,
+    
+    "Shift": 0.4,
+    "Scale": 0.5,
+    "eta": 10000.0,
+    "sigmoid_start": 10.0,
+    "sigmoid_end": -13.0,
+    "sigmoid_power": 1.0,
+    "lossType": "KLUB"
+} 

@@ -1,0 +1,18 @@
+{
+    "network": "/root/autodl-tmp/BetaDiffuser/betadiff-train-con-s0cmd-runs/00002-maze2d-cond-dit-betadiff-gpus1-batch64-fp32/network-snapshot-000588.pkl",
+    "outdir": "evaluation_results/",
+    "seeds": "0-63",
+    "subdirs": false,
+    "class_idx": null,
+    "max_batch_size": 1,
+    "num_steps": 200,
+    
+    "env": "maze2d-umaze-v1",
+    "horizon": 256,
+    "normalizer": "LimitsNormalizer",
+    "preprocess_fns": ["maze2d_set_terminals"],
+    "use_padding": false,
+    "max_path_length": 40000,
+    
+    "datamean": 0.45
+} 

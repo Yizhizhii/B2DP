@@ -1,0 +1,43 @@
+{
+    "Task": "RoboMimicLift",
+    "outdir": "train_robomimic_lift",
+    "data": "/root/autodl-tmp/BetaDiffuser/datasets/lift/lift/ph/low_dim_v15.hdf5",
+    "H": 64,
+    "datamean": 0.45,
+    "cond": false,
+    "arch": "dit",
+    "precond": "betadiff",
+
+    "duration": 200,
+    "batch": 128,
+    "batch_gpu": null,
+    "lr": 1e-4,
+    "ema": 0.5,
+    "dropout": 0.13,
+    "augment": 0.12,
+    "xflip": false,
+    
+    "fp16": false,
+    "ls": 1.0,
+    "bench": true,
+    "cache": true,
+    "workers": 1,
+    
+    "desc": null,
+    "nosubdir": false,
+    "tick": 50,
+    "snap": 50,
+    "dump": 500,
+    "seed": null,
+    "transfer": null,
+    "resume": null,
+    "dry_run": false,
+    
+    "Shift": 0.4,
+    "Scale": 0.5,
+    "eta": 10000.0,
+    "sigmoid_start": 10.0,
+    "sigmoid_end": -13.0,
+    "sigmoid_power": 1.0,
+    "lossType": "KLUB"
+} 
