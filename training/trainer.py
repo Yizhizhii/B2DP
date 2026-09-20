@@ -266,8 +266,8 @@ class Trainer:
 
     def _create_contact_dataloader(self):
         return iter(torch.utils.data.DataLoader(
-            self.dataset, batch_size=self.batch_size, num_workers=0,
-            shuffle=True, pin_memory=True
+            self.dataset, batch_size=self.batch_gpu, num_workers=0,
+            shuffle=True, pin_memory=True, drop_last=True
         ))
 
     def next_contact_batch(self):
@@ -277,6 +277,11 @@ class Trainer:
             self.dataloader = self._create_contact_dataloader()
             batch = next(self.dataloader)
         return batch["x"].to(self.device)
+
+
+    @staticmethod
+    def _mean_contact_metrics(losses, contact_ratios):
+        return sum(losses) / len(losses), sum(contact_ratios) / len(contact_ratios)
 
     def update_ema(self):
         """Update EMA model."""
@@ -308,6 +313,8 @@ class Trainer:
             while True:
                 # Accumulate gradients.
                 self.optimizer.zero_grad(set_to_none=True)
+                contact_losses = []
+                contact_ratios = []
                 # sample a random batch of trajectories for Hopper
                 if self.task_name == 'Hopper':
                     idx = np.random.randint(0, self.total_trajs, self.batch_size) # sample a random batch of trajectories
@@ -328,6 +335,9 @@ class Trainer:
                         loss = self.loss_fn(net=self.ddp, trajs=trajectories, labels=cond, augment_pipe=self.augment_pipe)
                         training_stats.report('Loss/loss', loss)
                         unscaled_loss = loss.mean().detach().item()
+                        if self.task_name == "RoboMimicLiftContact":
+                            contact_losses.append(unscaled_loss)
+                            contact_ratios.append(trajectories[..., -1].float().mean().item())
                         loss = loss.sum().mul(self.loss_scaling / self.batch_gpu_total)
                         loss.backward()
 
@@ -345,9 +355,16 @@ class Trainer:
                 )).item()
                 self.optimizer.step()
                 if self.task_name == "RoboMimicLiftContact":
+                    logged_loss, contact_ratio = self._mean_contact_metrics(
+                        contact_losses, contact_ratios
+                    )
+                    metrics = torch.tensor([logged_loss, contact_ratio], device=self.device)
+                    if torch.distributed.is_initialized():
+                        torch.distributed.all_reduce(metrics)
+                        metrics.div_(dist.get_world_size())
                     self.contact_logger.log(
-                        self.cur_ntraj, unscaled_loss, self.optimizer.param_groups[0]["lr"],
-                        grad_norm, trajectories[..., -1].float().mean().item()
+                        self.cur_ntraj, metrics[0].item(), self.optimizer.param_groups[0]["lr"],
+                        grad_norm, metrics[1].item()
                     )
 
                 # Update EMA.
@@ -415,3 +432,5 @@ class Trainer:
         except Exception as e:
             dist.print0(f"Training error: {str(e)}")
             raise
+        finally:
+            self.contact_logger.close()
