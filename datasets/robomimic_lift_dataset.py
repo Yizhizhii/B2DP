@@ -1,8 +1,17 @@
 import h5py
+from pathlib import Path
 import numpy as np
 import torch
 from torch.utils.data import Dataset
 from training.utils import Normalizer
+
+
+def resolve_dataset_path(data_path):
+    """Resolve a dataset path relative to the B2DP project root."""
+    path = Path(data_path).expanduser()
+    if path.is_absolute():
+        return path
+    return Path(__file__).resolve().parents[1] / path
 
 class RoboMimicLiftDataset(Dataset):
     """RoboMimic Lift任务的数据集类"""
@@ -16,10 +25,15 @@ class RoboMimicLiftDataset(Dataset):
             horizon: 轨迹长度 (可选，设为None时使用数据集最长轨迹长度)
         """
         super().__init__()
-        self.data_path = data_path
-        
+        self.data_path = resolve_dataset_path(data_path)
+        if not self.data_path.is_file():
+            raise FileNotFoundError(
+                f"RoboMimic Lift dataset not found: {self.data_path}. "
+                "Set data to an absolute path or a path relative to the B2DP project root."
+            )
+
         # 加载数据
-        with h5py.File(data_path, 'r') as f:
+        with h5py.File(self.data_path, 'r') as f:
             demos = f['data']
             self.raw_trajectories = []
 
@@ -138,16 +152,31 @@ class RoboMimicLiftDataset(Dataset):
         # 观察归一化器
         self.state_normalizer = Normalizer(torch.tensor(self.observations))
         
-        # 动作归一化器（除了最后一个维度）
-        continuous_actions = torch.tensor(self.actions[..., :-1])  # 除了最后一个维度的所有动作
+        raw_action_dim = self.actions.shape[-1]
+        if raw_action_dim == 7:
+            continuous_actions = torch.tensor(self.actions[..., :6])
+            gripper_actions = torch.tensor(self.actions[..., 6])
+            contact_actions = None
+        elif raw_action_dim == 8:
+            continuous_actions = torch.tensor(self.actions[..., :6])
+            gripper_actions = torch.tensor(self.actions[..., 6])
+            contact_actions = torch.tensor(self.actions[..., 7:])
+            if not torch.all((contact_actions == 0) | (contact_actions == 1)):
+                raise ValueError("contact_info must contain only 0 or 1")
+        else:
+            raise ValueError(
+                f"RoboMimic Lift actions must have 7 or 8 dimensions, got {raw_action_dim}"
+            )
+
+        # Normalize only the six continuous end-effector controls.
         self.action_normalizer = Normalizer(continuous_actions)
         
         # 归一化数据
         self.observations_normalized = self.state_normalizer.normalize(torch.tensor(self.observations))
         continuous_actions_normalized = self.action_normalizer.normalize(continuous_actions)
         
-        # 获取最后一个维度的动作值并映射到[0,1]
-        discrete_actions = torch.tensor(self.actions[..., -1])
+        # Encode the one-dimensional gripper command as two classes.
+        discrete_actions = gripper_actions
         # 将-1映射为0，1映射为1
         discrete_actions_mapped = (discrete_actions + 1) / 2
         
@@ -155,8 +184,11 @@ class RoboMimicLiftDataset(Dataset):
         num_classes = 2  # 只有0和1两个类别
         discrete_actions_one_hot = torch.nn.functional.one_hot(discrete_actions_mapped.long(), num_classes=num_classes)
         
-        # 将归一化的连续动作和one-hot编码的离散动作连接起来
-        self.actions_normalized = torch.cat([continuous_actions_normalized, discrete_actions_one_hot], dim=-1)
+        # Preserve contact_info as the final model action dimension when present.
+        action_parts = [continuous_actions_normalized, discrete_actions_one_hot]
+        if contact_actions is not None:
+            action_parts.append(contact_actions)
+        self.actions_normalized = torch.cat(action_parts, dim=-1)
         
         # 更新动作维度
         self.action_dim = self.actions_normalized.shape[-1]
