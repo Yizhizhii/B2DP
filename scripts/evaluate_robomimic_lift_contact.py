@@ -27,6 +27,13 @@ def load_dataset_class():
     spec.loader.exec_module(module)
     return module.RoboMimicLiftDataset
 
+def resolve_network_path(opts, network_override):
+    """Resolve a CLI checkpoint override, requiring one for conditional configs."""
+    network = network_override or getattr(opts, "network", None)
+    if not network:
+        raise ValueError("Conditional evaluation requires --network PATH")
+    return network
+
 
 def patch_robosuite_joint_address():
     """Work around RoboSuite 1.5.2 membership checks on NumPy joint enums."""
@@ -136,6 +143,7 @@ def summarize(episodes):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
+    parser.add_argument("--network", default=None, help="Override the checkpoint path from the config.")
     parser.add_argument("--dry-run", action="store_true", help="Validate config and dataset without RoboSuite rollout.")
     args = parser.parse_args()
     opts = dnnlib.EasyDict(json.loads(Path(args.config).read_text()))
@@ -148,12 +156,13 @@ def main():
     if args.dry_run:
         print(f"Validated contact evaluator: observation_dim={dataset.observation_dim}, action_dim={dataset.action_dim}")
         return
+    network_path = resolve_network_path(opts, args.network)
     try:
         patch_robosuite_joint_address()
         from environments.RoboMimicLift.robomimic_lift import RoboMimicLiftEnv
     except ModuleNotFoundError as exc:
         raise RuntimeError("RoboSuite is required for Lift rollout evaluation. Install robosuite in this Python environment.") from exc
-    with dnnlib.util.open_url(opts.network, verbose=True) as handle:
+    with dnnlib.util.open_url(network_path, verbose=True) as handle:
         net = pickle.load(handle)["ema"].to(torch.device("cuda")).eval()
 
     sampler_kwargs = {
