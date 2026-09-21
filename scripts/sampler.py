@@ -12,7 +12,7 @@ EPS = torch.finfo(torch.float32).eps
 
 def beta_sample(
     net, latents, labels=None, randn_like=torch.randn_like,
-    num_steps=None, alpha_min=None, eta=None, sigmoid_start=None, sigmoid_end=None, sigmoid_power=None, start_step=None, Scale=None, Shift=None
+    num_steps=None, alpha_min=None, eta=None, sigmoid_start=None, sigmoid_end=None, sigmoid_power=None, start_step=None, Scale=None, Shift=None, condition_mask=None
 ):
     """
     使用Beta扩散模型生成样本
@@ -68,6 +68,13 @@ def beta_sample(
     else:
         batch = latents.shape[0]
         label_dim = 0
+
+    if condition_mask is not None:
+        if labels is None:
+            raise ValueError("condition_mask requires labels")
+        if condition_mask.shape != labels.shape:
+            raise ValueError("condition_mask must have the same shape as labels")
+        condition_mask = condition_mask.to(latents.device, dtype=torch.int)
 
     # 使用Beta采样器初始化x_next
     log_u = log_gamma((eta * alpha_min * latents).to(torch.float32)).to(torch.float64)
@@ -130,9 +137,10 @@ def beta_sample(
 
         if label_dim == 0:
             mask = None
+        elif condition_mask is None:
+            mask = (torch.rand(*labels.shape) > 0.2).int().to(x.device)
         else:
-            mask = (torch.rand(*labels.shape) > 0.2).int()
-            mask = mask.to(x.device)
+            mask = condition_mask
 
         #----------Pred-----------#
         F_x = net(x, t, labels, mask)

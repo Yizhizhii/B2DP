@@ -82,6 +82,11 @@ def patch_robosuite_joint_address():
         MjData.qM = property(lambda data: LegacyMassMatrix(data))
 
 
+def full_condition_mask(labels):
+    """Keep every initial-observation feature during conditional inference."""
+    return torch.ones_like(labels, dtype=torch.int)
+
+
 def decode_actions(encoded_actions, action_normalizer):
     """Decode model actions into the 7-D action expected by RoboSuite."""
     continuous = action_normalizer.unnormalize(encoded_actions[..., :6])
@@ -99,7 +104,11 @@ def run_episode(net, dataset, env, seed, opts, sampler_kwargs):
     labels = None
     if opts.use_labels:
         labels = dataset.state_normalizer.normalize(torch.tensor(start)).unsqueeze(0).to(device)
-    samples, _ = beta_sample(net, latent, labels, randn_like=generator.randn_like, **sampler_kwargs)
+    condition_mask = full_condition_mask(labels) if labels is not None else None
+    samples, _ = beta_sample(
+        net, latent, labels, randn_like=generator.randn_like,
+        condition_mask=condition_mask, **sampler_kwargs
+    )
     encoded_actions = samples[:, :, observation_dim:].detach().cpu()
     action_metrics = close_contact_alignment(encoded_actions)
     actions = decode_actions(encoded_actions, dataset.action_normalizer)[0]

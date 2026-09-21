@@ -1,6 +1,8 @@
 import importlib.util
 import json
 import unittest
+
+import torch
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -22,6 +24,13 @@ class ConditionalContactEvaluationConfigTests(unittest.TestCase):
         self.assertTrue(config["use_labels"])
         self.assertEqual(config["task"], "RoboMimicLiftContact")
         self.assertIsNone(config["network"])
+        self.assertEqual(config["seeds"], "0-99")
+
+    def test_full_condition_mask_keeps_every_feature(self):
+        module = load_module()
+        labels = __import__("torch").zeros(1, 53)
+        mask = module.full_condition_mask(labels)
+        self.assertTrue(__import__("torch").equal(mask, __import__("torch").ones_like(labels, dtype=__import__("torch").int)))
 
     def test_missing_network_path_is_rejected(self):
         module = load_module()

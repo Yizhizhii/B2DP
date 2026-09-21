@@ -3,7 +3,7 @@
   "outdir": "robomimic_lift_contact_cond_results",
   "data": "../robomimic-dataset/lift/low_dim_v15_contact.hdf5",
   "task": "RoboMimicLiftContact",
-  "seeds": "0-9",
+  "seeds": "0-99",
   "horizon": 64,
   "num_steps": 10,
   "use_labels": true,
