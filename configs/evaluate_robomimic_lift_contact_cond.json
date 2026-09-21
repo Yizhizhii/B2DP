@@ -8,6 +8,7 @@
   "num_steps": 10,
   "use_labels": true,
   "height_threshold": 0.85,
+  "max_attempts": 3,
   "loss_kwargs": {
     "class_name": "training.loss.BetaDiffLoss",
     "eta": 10000.0,

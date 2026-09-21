@@ -25,6 +25,7 @@ class ConditionalContactEvaluationConfigTests(unittest.TestCase):
         self.assertEqual(config["task"], "RoboMimicLiftContact")
         self.assertIsNone(config["network"])
         self.assertEqual(config["seeds"], "0-99")
+        self.assertEqual(config["max_attempts"], 3)
 
     def test_full_condition_mask_keeps_every_feature(self):
         module = load_module()

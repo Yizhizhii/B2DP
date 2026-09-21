@@ -94,41 +94,68 @@ def decode_actions(encoded_actions, action_normalizer):
     return torch.cat((continuous, gripper), dim=-1)
 
 
-def run_episode(net, dataset, env, seed, opts, sampler_kwargs):
-    device = torch.device("cuda")
+def run_episode(net, dataset, env, seed, opts, sampler_kwargs, device=None):
+    device = device or next(net.parameters()).device
     observation_dim = dataset.observation_dim
     action_dim = dataset.action_dim
-    start = env.reset()
-    latent = torch.rand(1, opts.horizon, observation_dim + action_dim, device=device)
-    generator = StackedRandomGenerator(device, [seed])
-    labels = None
-    if opts.use_labels:
-        labels = dataset.state_normalizer.normalize(torch.tensor(start)).unsqueeze(0).to(device)
-    condition_mask = full_condition_mask(labels) if labels is not None else None
-    samples, _ = beta_sample(
-        net, latent, labels, randn_like=generator.randn_like,
-        condition_mask=condition_mask, **sampler_kwargs
-    )
-    encoded_actions = samples[:, :, observation_dim:].detach().cpu()
-    action_metrics = close_contact_alignment(encoded_actions)
-    actions = decode_actions(encoded_actions, dataset.action_normalizer)[0]
+    max_attempts = int(getattr(opts, "max_attempts", 1))
+    if max_attempts < 1:
+        raise ValueError("max_attempts must be at least one")
 
+    current_state = env.reset()
     total_reward = 0.0
     success = False
-    final_height = float(start[2])
-    for action in actions:
-        state, reward, done, truncated, info = env.step(action.numpy())
-        total_reward += float(reward)
-        final_height = float(state[2])
-        success = success or bool(info.get("success", False)) or final_height > opts.height_threshold
-        if done or truncated or success:
+    success_attempt = None
+    final_height = float(current_state[2])
+    close_count = 0
+    aligned_count = 0
+    comparable_count = 0
+    attempts_used = 0
+
+    for attempt_index in range(max_attempts):
+        attempts_used += 1
+        latent = torch.rand(1, opts.horizon, observation_dim + action_dim, device=device)
+        generator = StackedRandomGenerator(device, [seed + attempt_index])
+        labels = None
+        if opts.use_labels:
+            labels = dataset.state_normalizer.normalize(torch.as_tensor(current_state)).unsqueeze(0).to(device)
+        condition_mask = full_condition_mask(labels) if labels is not None else None
+        samples, _ = beta_sample(
+            net, latent, labels, randn_like=generator.randn_like,
+            condition_mask=condition_mask, **sampler_kwargs
+        )
+        encoded_actions = samples[:, :, observation_dim:].detach().cpu()
+        action_metrics = close_contact_alignment(encoded_actions)
+        close_count += action_metrics["close_count"]
+        aligned_count += action_metrics["aligned_count"]
+        comparable_count += action_metrics["comparable_count"]
+        actions = decode_actions(encoded_actions, dataset.action_normalizer)[0]
+
+        terminal = False
+        for action in actions:
+            current_state, reward, done, truncated, info = env.step(action.numpy())
+            total_reward += float(reward)
+            final_height = float(current_state[2])
+            success = bool(info.get("success", False)) or final_height > opts.height_threshold
+            if success:
+                success_attempt = attempt_index + 1
+                break
+            if done or truncated:
+                terminal = True
+                break
+        if success or terminal:
             break
 
     return {
         "seed": int(seed),
-        **action_metrics,
+        "close_count": close_count,
+        "aligned_count": aligned_count,
+        "comparable_count": comparable_count,
+        "alignment": aligned_count / close_count if close_count else None,
         "total_reward": total_reward,
         "success": success,
+        "success_attempt": success_attempt,
+        "attempts_used": attempts_used,
         "final_object_height": final_height,
     }
 
@@ -140,6 +167,12 @@ def summarize(episodes):
     return {
         "episodes": len(episodes),
         "success_rate": sum(item["success"] for item in episodes) / len(episodes),
+        "first_plan_success_rate": sum(item.get("success_attempt") == 1 for item in episodes) / len(episodes),
+        "replanned_success_rate": sum(
+            item.get("success_attempt") is not None and item["success_attempt"] > 1
+            for item in episodes
+        ) / len(episodes),
+        "mean_attempts_used": sum(item.get("attempts_used", 1) for item in episodes) / len(episodes),
         "mean_reward": sum(item["total_reward"] for item in episodes) / len(episodes),
         "close_count": close_count,
         "aligned_count": aligned_count,
