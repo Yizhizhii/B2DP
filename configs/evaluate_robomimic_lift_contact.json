@@ -1,0 +1,21 @@
+{
+  "network": "train_robomimic_lift_contact/training_20260920_220729/network-snapshot-003000.pkl",
+  "outdir": "robomimic_lift_contact_results",
+  "data": "../robomimic-dataset/lift/low_dim_v15_contact.hdf5",
+  "task": "RoboMimicLiftContact",
+  "seeds": "0-9",
+  "horizon": 64,
+  "num_steps": 10,
+  "use_labels": false,
+  "height_threshold": 0.85,
+  "loss_kwargs": {
+    "class_name": "training.loss.BetaDiffLoss",
+    "eta": 10000.0,
+    "sigmoid_start": 10.0,
+    "sigmoid_end": -13.0,
+    "sigmoid_power": 1.0,
+    "Scale": 0.5,
+    "Shift": 0.4,
+    "lossType": "KLUB"
+  }
+}

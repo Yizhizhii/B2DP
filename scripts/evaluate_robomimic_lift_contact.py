@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Evaluate a contact-augmented B2DP RoboMimic Lift checkpoint."""
+
+import argparse
+import importlib.util
+import json
+import pickle
+import sys
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
+sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+
+import dnnlib
+import torch
+
+from contact_alignment import close_contact_alignment
+from sampler import StackedRandomGenerator, beta_sample, parse_int_list
+
+
+def load_dataset_class():
+    spec = importlib.util.spec_from_file_location(
+        "robomimic_lift_dataset", PROJECT_ROOT / "datasets/robomimic_lift_dataset.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.RoboMimicLiftDataset
+
+
+def decode_actions(encoded_actions, action_normalizer):
+    """Decode model actions into the 7-D action expected by RoboSuite."""
+    continuous = action_normalizer.unnormalize(encoded_actions[..., :6])
+    gripper = (encoded_actions[..., 6:8].argmax(dim=-1) * 2 - 1).unsqueeze(-1)
+    return torch.cat((continuous, gripper), dim=-1)
+
+
+def run_episode(net, dataset, env, seed, opts, sampler_kwargs):
+    device = torch.device("cuda")
+    observation_dim = dataset.observation_dim
+    action_dim = dataset.action_dim
+    start = env.reset()
+    latent = torch.rand(1, opts.horizon, observation_dim + action_dim, device=device)
+    generator = StackedRandomGenerator(device, [seed])
+    labels = None
+    if opts.use_labels:
+        labels = dataset.state_normalizer.normalize(torch.tensor(start)).unsqueeze(0).to(device)
+    samples, _ = beta_sample(net, latent, labels, randn_like=generator.randn_like, **sampler_kwargs)
+    encoded_actions = samples[:, :, observation_dim:].detach().cpu()
+    action_metrics = close_contact_alignment(encoded_actions)
+    actions = decode_actions(encoded_actions, dataset.action_normalizer)[0]
+
+    total_reward = 0.0
+    success = False
+    final_height = float(start[2])
+    for action in actions:
+        state, reward, done, truncated, info = env.step(action.numpy())
+        total_reward += float(reward)
+        final_height = float(state[2])
+        success = success or bool(info.get("success", False)) or final_height > opts.height_threshold
+        if done or truncated or success:
+            break
+
+    return {
+        "seed": int(seed),
+        **action_metrics,
+        "total_reward": total_reward,
+        "success": success,
+        "final_object_height": final_height,
+    }
+
+
+def summarize(episodes):
+    close_count = sum(item["close_count"] for item in episodes)
+    aligned_count = sum(item["aligned_count"] for item in episodes)
+    comparable_count = sum(item["comparable_count"] for item in episodes)
+    return {
+        "episodes": len(episodes),
+        "success_rate": sum(item["success"] for item in episodes) / len(episodes),
+        "mean_reward": sum(item["total_reward"] for item in episodes) / len(episodes),
+        "close_count": close_count,
+        "aligned_count": aligned_count,
+        "comparable_count": comparable_count,
+        "close_rate": close_count / comparable_count if comparable_count else None,
+        "close_contact_alignment": aligned_count / close_count if close_count else None,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", required=True)
+    parser.add_argument("--dry-run", action="store_true", help="Validate config and dataset without RoboSuite rollout.")
+    args = parser.parse_args()
+    opts = dnnlib.EasyDict(json.loads(Path(args.config).read_text()))
+    if opts.task != "RoboMimicLiftContact":
+        raise ValueError("Expected task=RoboMimicLiftContact")
+
+    dataset = load_dataset_class()(data_path=opts.data, horizon=opts.horizon)
+    if dataset.action_dim != 9:
+        raise ValueError(f"Expected 9-D contact actions, got {dataset.action_dim}")
+    if args.dry_run:
+        print(f"Validated contact evaluator: observation_dim={dataset.observation_dim}, action_dim={dataset.action_dim}")
+        return
+    try:
+        from environments.RoboMimicLift.robomimic_lift import RoboMimicLiftEnv
+    except ModuleNotFoundError as exc:
+        raise RuntimeError("RoboSuite is required for Lift rollout evaluation. Install robosuite in this Python environment.") from exc
+    with dnnlib.util.open_url(opts.network, verbose=True) as handle:
+        net = pickle.load(handle)["ema"].to(torch.device("cuda")).eval()
+
+    sampler_kwargs = {
+        key: opts.loss_kwargs[key]
+        for key in ("eta", "sigmoid_start", "sigmoid_end", "sigmoid_power", "Scale", "Shift")
+    }
+    sampler_kwargs["num_steps"] = opts.num_steps
+    env = RoboMimicLiftEnv()
+    episodes = [run_episode(net, dataset, env, seed, opts, sampler_kwargs) for seed in parse_int_list(opts.seeds)]
+    env.close()
+    results = {"summary": summarize(episodes), "episodes": episodes}
+    output_dir = Path(opts.outdir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    metrics_path = output_dir / "metrics.json"
+    metrics_path.write_text(json.dumps(results, indent=2))
+    print(json.dumps(results["summary"], indent=2))
+    print(f"Saved episode metrics to: {metrics_path}")
+
+
+if __name__ == "__main__":
+    main()
