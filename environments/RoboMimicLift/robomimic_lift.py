@@ -3,6 +3,21 @@ import torch
 import robosuite as rs
 from robosuite.wrappers.gym_wrapper import GymWrapper
 
+
+# Match the HDF5 observation concatenation order used by RoboMimicLiftDataset.
+LIFT_DATASET_OBSERVATION_KEYS = (
+    "object-state",
+    "robot0_eef_pos",
+    "robot0_eef_quat",
+    "robot0_eef_quat_site",
+    "robot0_gripper_qpos",
+    "robot0_gripper_qvel",
+    "robot0_joint_pos",
+    "robot0_joint_pos_cos",
+    "robot0_joint_pos_sin",
+    "robot0_joint_vel",
+)
+
 class RoboMimicLiftEnv:
     """
     RoboMimic Lift环境类，用于Diffusion模型
@@ -20,14 +35,15 @@ class RoboMimicLiftEnv:
         self.render_mode = render
         
         # 创建robosuite环境
-        self.env = GymWrapper(rs.make(
-                env_name="Lift",              # 任务名：与数据集保持一致
-                robots="Panda",               # 使用Panda机器人
-                has_renderer=False,           # 禁用屏幕渲染
-                has_offscreen_renderer=False, # 禁用离屏渲染
-                use_camera_obs=False,         # 不使用摄像机图像
-                # camera_names=["frontview"],   # 移除相机配置
-            ) 
+        self.env = GymWrapper(
+            rs.make(
+                env_name="Lift",
+                robots="Panda",
+                has_renderer=False,
+                has_offscreen_renderer=False,
+                use_camera_obs=False,
+            ),
+            keys=LIFT_DATASET_OBSERVATION_KEYS,
         )
         print("成功加载robosuite环境")
         
