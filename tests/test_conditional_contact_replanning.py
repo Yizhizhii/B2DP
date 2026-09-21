@@ -69,7 +69,7 @@ def sampler_kwargs():
 
 
 class ConditionalContactReplanningTests(unittest.TestCase):
-    def test_failure_replans_from_latest_environment_observation(self):
+    def test_failure_replans_reuse_initial_reset_observation(self):
         module = load_module()
         labels = []
 
@@ -94,7 +94,7 @@ class ConditionalContactReplanningTests(unittest.TestCase):
         self.assertTrue(result["success"])
         self.assertEqual(len(labels), 2)
         self.assertTrue(torch.equal(labels[0][0], state(0.82, 1)))
-        self.assertTrue(torch.equal(labels[1][0], state(0.82, 3)))
+        self.assertTrue(torch.equal(labels[1][0], state(0.82, 1)))
 
     def test_summary_separates_first_and_replanned_successes(self):
         module = load_module()

@@ -103,6 +103,7 @@ def run_episode(net, dataset, env, seed, opts, sampler_kwargs, device=None):
         raise ValueError("max_attempts must be at least one")
 
     current_state = env.reset()
+    initial_observation = torch.as_tensor(current_state).clone()
     total_reward = 0.0
     success = False
     success_attempt = None
@@ -118,7 +119,7 @@ def run_episode(net, dataset, env, seed, opts, sampler_kwargs, device=None):
         generator = StackedRandomGenerator(device, [seed + attempt_index])
         labels = None
         if opts.use_labels:
-            labels = dataset.state_normalizer.normalize(torch.as_tensor(current_state)).unsqueeze(0).to(device)
+            labels = dataset.state_normalizer.normalize(initial_observation).unsqueeze(0).to(device)
         condition_mask = full_condition_mask(labels) if labels is not None else None
         samples, _ = beta_sample(
             net, latent, labels, randn_like=generator.randn_like,
