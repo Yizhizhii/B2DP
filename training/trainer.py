@@ -50,6 +50,7 @@ class Trainer:
         resume_kimg         = 0,        # Start from the given training progress.
         cudnn_benchmark     = True,     # Enable torch.backends.cudnn.benchmark?
         tensorboard         = False,    # Enable rank-zero TensorBoard metrics.
+        contact_conditioning = False,   # Condition Lift-contact trajectories on the initial observation.
         device              = torch.device('cuda'),
     ):
         # 创建唯一的训练目录
@@ -79,6 +80,7 @@ class Trainer:
         self.cudnn_benchmark = cudnn_benchmark
         self.device = device
         self.tensorboard = tensorboard
+        self.contact_conditioning = contact_conditioning
         self.total_trajs = 0
 
         # 初始化训练日志
@@ -270,13 +272,16 @@ class Trainer:
             shuffle=True, pin_memory=True, drop_last=True
         ))
 
-    def next_contact_batch(self):
+    def next_contact_batch(self, with_condition=False):
         try:
             batch = next(self.dataloader)
         except StopIteration:
             self.dataloader = self._create_contact_dataloader()
             batch = next(self.dataloader)
-        return batch["x"].to(self.device)
+        trajectories = batch["x"].to(self.device)
+        if not with_condition:
+            return trajectories
+        return trajectories, batch["observations"][:, 0, :].to(self.device)
 
 
     @staticmethod
@@ -329,8 +334,11 @@ class Trainer:
                             trajectories = traj
                             cond = None
                         elif self.task_name == "RoboMimicLiftContact":
-                            trajectories = self.next_contact_batch()
-                            cond = None
+                            if self.contact_conditioning:
+                                trajectories, cond = self.next_contact_batch(with_condition=True)
+                            else:
+                                trajectories = self.next_contact_batch()
+                                cond = None
 
                         loss = self.loss_fn(net=self.ddp, trajs=trajectories, labels=cond, augment_pipe=self.augment_pipe)
                         training_stats.report('Loss/loss', loss)

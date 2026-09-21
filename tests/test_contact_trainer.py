@@ -88,3 +88,37 @@ class ContactTrainerReviewRegressionTests(unittest.TestCase):
             trainer.train()
 
         self.assertTrue(trainer.contact_logger.closed)
+
+
+class ConditionalContactDataset(Dataset):
+    def __len__(self):
+        return 2
+
+    def __getitem__(self, index):
+        observations = torch.full((64, 53), float(index + 1))
+        x = torch.cat((observations, torch.zeros((64, 9))), dim=-1)
+        return {"x": x, "observations": observations, "actions": torch.zeros((64, 9))}
+
+
+class ConditionalContactTrainerTests(unittest.TestCase):
+    def test_conditional_contact_batch_uses_first_normalized_observation(self):
+        trainer = Trainer.__new__(Trainer)
+        trainer.dataset = ConditionalContactDataset()
+        trainer.batch_size = trainer.batch_gpu = 2
+        trainer.device = torch.device("cpu")
+        trainer.dataloader = trainer._create_contact_dataloader()
+
+        trajectories, condition = trainer.next_contact_batch(with_condition=True)
+
+        self.assertEqual(trajectories.shape, (2, 64, 62))
+        self.assertEqual(condition.shape, (2, 53))
+        self.assertTrue(torch.equal(condition, trajectories[:, 0, :53]))
+
+    def test_unconditional_contact_batch_retains_tensor_return_type(self):
+        trainer = Trainer.__new__(Trainer)
+        trainer.dataset = ConditionalContactDataset()
+        trainer.batch_size = trainer.batch_gpu = 2
+        trainer.device = torch.device("cpu")
+        trainer.dataloader = trainer._create_contact_dataloader()
+
+        self.assertIsInstance(trainer.next_contact_batch(), torch.Tensor)
