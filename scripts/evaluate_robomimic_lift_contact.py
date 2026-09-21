@@ -28,6 +28,53 @@ def load_dataset_class():
     return module.RoboMimicLiftDataset
 
 
+def patch_robosuite_joint_address():
+    """Work around RoboSuite 1.5.2 membership checks on NumPy joint enums."""
+    import mujoco
+    from robosuite.utils.binding_utils import MjData, MjModel
+
+    def get_joint_qpos_addr(model, name):
+        joint_id = model.joint_name2id(name)
+        joint_type = int(model.jnt_type[joint_id])
+        joint_addr = model.jnt_qposadr[joint_id]
+        if joint_type == int(mujoco.mjtJoint.mjJNT_FREE):
+            return (joint_addr, joint_addr + 7)
+        if joint_type == int(mujoco.mjtJoint.mjJNT_BALL):
+            return (joint_addr, joint_addr + 4)
+        if joint_type not in (int(mujoco.mjtJoint.mjJNT_HINGE), int(mujoco.mjtJoint.mjJNT_SLIDE)):
+            raise ValueError(f"Unsupported MuJoCo joint type {joint_type} for {name}")
+        return joint_addr
+
+    def get_joint_qvel_addr(model, name):
+        joint_id = model.joint_name2id(name)
+        joint_type = int(model.jnt_type[joint_id])
+        joint_addr = model.jnt_dofadr[joint_id]
+        if joint_type == int(mujoco.mjtJoint.mjJNT_FREE):
+            return (joint_addr, joint_addr + 6)
+        if joint_type == int(mujoco.mjtJoint.mjJNT_BALL):
+            return (joint_addr, joint_addr + 3)
+        if joint_type not in (int(mujoco.mjtJoint.mjJNT_HINGE), int(mujoco.mjtJoint.mjJNT_SLIDE)):
+            raise ValueError(f"Unsupported MuJoCo joint type {joint_type} for {name}")
+        return joint_addr
+
+    MjModel.get_joint_qpos_addr = get_joint_qpos_addr
+    MjModel.get_joint_qvel_addr = get_joint_qvel_addr
+    class LegacyMassMatrix:
+        def __init__(self, data):
+            self.data = data
+
+    original_mj_fullM = mujoco.mj_fullM
+
+    def mj_fullM_compat(model, destination, compact_mass_matrix):
+        if isinstance(compact_mass_matrix, LegacyMassMatrix):
+            return original_mj_fullM(model, compact_mass_matrix.data._data, destination)
+        return original_mj_fullM(model, destination, compact_mass_matrix)
+
+    mujoco.mj_fullM = mj_fullM_compat
+    if not hasattr(MjData, "qM"):
+        MjData.qM = property(lambda data: LegacyMassMatrix(data))
+
+
 def decode_actions(encoded_actions, action_normalizer):
     """Decode model actions into the 7-D action expected by RoboSuite."""
     continuous = action_normalizer.unnormalize(encoded_actions[..., :6])
@@ -102,6 +149,7 @@ def main():
         print(f"Validated contact evaluator: observation_dim={dataset.observation_dim}, action_dim={dataset.action_dim}")
         return
     try:
+        patch_robosuite_joint_address()
         from environments.RoboMimicLift.robomimic_lift import RoboMimicLiftEnv
     except ModuleNotFoundError as exc:
         raise RuntimeError("RoboSuite is required for Lift rollout evaluation. Install robosuite in this Python environment.") from exc
