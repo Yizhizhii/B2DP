@@ -1,7 +1,7 @@
 {
-    "network": "/root/autodl-tmp/BetaDiffuser/train_robomimic_lift/network-snapshot-004377.pkl",
+    "network": "train_robomimic_lift/network-snapshot-004377.pkl",
     "outdir": "robomimic_results/",
-    "data": "/root/autodl-tmp/BetaDiffuser/datasets/lift/lift/ph/low_dim_v15.hdf5",
+    "data": "datasets/lift/lift/ph/low_dim_v15.hdf5",
     "seeds": "0-63",
     "subdirs": true,
     "class_idx": null,
@@ -9,7 +9,7 @@
     "num_steps": 10,
     "use_labels": false,
     
-    "task": "Lift",
+    "task": "RoboMimicLift",
     "horizon": null,
     "normalizer": "LimitsNormalizer",
     "preprocess_fns": [],

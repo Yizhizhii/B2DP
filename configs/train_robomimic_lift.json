@@ -1,7 +1,7 @@
 {
     "Task": "RoboMimicLift",
     "outdir": "train_robomimic_lift",
-    "data": "/root/autodl-tmp/BetaDiffuser/datasets/lift/lift/ph/low_dim_v15.hdf5",
+    "data": "datasets/lift/lift/ph/low_dim_v15.hdf5",
     "H": 64,
     "datamean": 0.45,
     "cond": false,

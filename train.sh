@@ -12,7 +12,7 @@ export PYTHONPATH="$project_root:$project_root/scripts${PYTHONPATH:+:$PYTHONPATH
 # python -m torch.distributed.run --standalone --nproc_per_node=1 scripts/train.py --config configs/train_Hopper_config.json
 
 # Walker2D
-python -m torch.distributed.run --standalone --nproc_per_node=1 scripts/train.py --config configs/train_Walker2D_config.json
+# python -m torch.distributed.run --standalone --nproc_per_node=1 scripts/train.py --config configs/train_Walker2D_config.json
 
 # MountainCar
 # python -m torch.distributed.run --standalone --nproc_per_node=1 scripts/train.py --config configs/train_mountaincar.json 
@@ -22,6 +22,7 @@ python -m torch.distributed.run --standalone --nproc_per_node=1 scripts/train.py
 
 # RoboMimicLift
 # python -m torch.distributed.run --standalone --nproc_per_node=1 scripts/train.py --config configs/train_robomimic_lift.json 
+python -m torch.distributed.run --standalone --nproc_per_node=1 scripts/train_robomimic_lift_contact.py --config configs/train_robomimic_lift_contact.json
 
 # RoboMimicLift with two-finger contact labels and TensorBoard
 # python -m torch.distributed.run --standalone --nproc_per_node=1 scripts/train_robomimic_lift_contact.py --config configs/train_robomimic_lift_contact.json

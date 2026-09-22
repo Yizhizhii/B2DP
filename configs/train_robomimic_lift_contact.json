@@ -6,7 +6,7 @@
     "cond": false,
     "tensorboard": true,
     "precond": "betadiff",
-    "duration": 200,
+    "duration": 1000,
     "batch": 128,
     "batch_gpu": null,
     "lr": 0.0001,
